@@ -7,6 +7,7 @@ More detailed descriptions of individual tools are included within the tools the
 Below is a list of helper tools included in this repository along with a brief description of each:
 
 - **backup.sh** - Backup management script to archive files based on retention policies
+- **call.sh** - Calls your phone with a custom spoken message; Twilio is used here
 - **dirsize.sh** - Displays disk usage of directories in a human-friendly format
 - **getvid.sh** - Downloads video content from a given URL; yt-dlp is used here
 - **helpers.sh** - This is just to list all available helper tools like you see them here in this list
@@ -36,15 +37,20 @@ sudo /opt/helpers/utils/install.sh
 # - Create /var/log/helpers/ directory and make it writable for anyone
 ```
 
-2. **Configure environment variable:**
+2. **Configure environment variables:**
 - Make `NTFY_TOPIC` value unique enough to not get spammed
+- Twilio values can be found in your Twilio console
 ```bash
 sudo nano /etc/environment
 # Add:
 NTFY_TOPIC="your-unique-topic-name"
+TWILIO_ACCOUNT_SID="your-twilio-account-sid"
+TWILIO_AUTH_TOKEN="your-twilio-auth-token"
+TWILIO_FROM="your-twilio-phone-number" # e.g. +15551234567
+TWILIO_TO="your-phone-number" # e.g. +15557654321
 # Save and exit
 ```
-- Then, as Linux user, log out and log back in to load new environment variable to your shell
+- Then, as Linux user, log out and log back in to load new environment variables to your shell
 
 3. **Test the helper scripts**
 - Run any helper tool with `-h` or `--help` to see usage and examples.
