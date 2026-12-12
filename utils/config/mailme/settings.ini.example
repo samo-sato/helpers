@@ -1,0 +1,10 @@
+# ============================================================================
+# mailme.sh Configuration File
+# ============================================================================
+# Optional. Copy to settings.ini to override defaults (default: Gmail).
+# Credentials are NOT stored here; they come from /etc/environment:
+#   MAILME_USER, MAILME_PASSWORD, MAILME_TO
+# ============================================================================
+
+SMTP_HOST=smtp.gmail.com
+SMTP_PORT=587

@@ -11,7 +11,9 @@ utils/scripts/custom/*
 # Ignore custom configs
 utils/config/backup/*
 utils/config/off/*
+utils/config/mailme/*
 
 # Do not ignore config examples
 !utils/config/backup/paths.yaml.example
 !utils/config/off/settings.ini.example
+!utils/config/mailme/settings.ini.example

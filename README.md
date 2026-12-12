@@ -12,6 +12,7 @@ Below is a list of helper tools included in this repository along with a brief d
 - **getvid.sh** - Downloads video content from a given URL; yt-dlp is used here
 - **helpers.sh** - This is just to list all available helper tools like you see them here in this list
 - **log.sh** - Centralized logging functions for consistent log formatting
+- **mailme.sh** - Emails you a message from shell scripts; Gmail SMTP with an app password is used here
 - **notify.sh** - Sends notifications on your phone from shell scripts; ntfy is used here
 - **off.sh** - Interactive menu with customizable power-off options
 - **pack.sh** - Creates compressed archives of specified files or directories
@@ -39,11 +40,15 @@ sudo /opt/helpers/utils/install.sh
 
 2. **Configure environment variables:**
 - Make `NTFY_TOPIC` value unique enough to not get spammed
+- `MAILME_PASSWORD` is a Google app password (Google Account → Security → 2-Step Verification → App passwords), not your real password
 - Twilio values can be found in your Twilio console
 ```bash
 sudo nano /etc/environment
 # Add:
 NTFY_TOPIC="your-unique-topic-name"
+MAILME_USER="yourname@gmail.com" # Gmail account used to send
+MAILME_PASSWORD="your-16-char-app-password"
+MAILME_TO="recipient@example.com" # Where mailme.sh sends messages
 TWILIO_ACCOUNT_SID="your-twilio-account-sid"
 TWILIO_AUTH_TOKEN="your-twilio-auth-token"
 TWILIO_FROM="your-twilio-phone-number" # e.g. +15551234567
