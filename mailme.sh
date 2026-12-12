@@ -50,8 +50,8 @@ Examples:
 df -h | ./mailme.sh -s "Disk report"
 
 Environment (set in /etc/environment):
-  MAILME_USER      – required; Gmail address used to log in and send
-  MAILME_PASSWORD  – required; Google app password (spaces are ignored)
+  MAILME_USER      – required; SMTP login, also used as sender (e.g. Gmail address)
+  MAILME_PASSWORD  – required; SMTP/app password (spaces are ignored)
   MAILME_TO        – required; recipient address
 
 Optional config file:
