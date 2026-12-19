@@ -1,0 +1,67 @@
+# Configuration example for backup.sh, passed via --settings flag.
+# Command-line scalar flags override values set in this file.
+# Precedence: built-in defaults < this file < command-line flags.
+# Note: When using --settings, specify all include/exclude paths here
+# (cannot be combined with CLI --include / --exclude).
+
+# Paths to include in backup
+include:
+  - /etc
+  - /home
+  - /root
+  - /var
+  - /opt
+  - /usr/local
+
+# Paths to exclude from backup
+exclude:
+  - /var/log
+  - /var/cache
+  - /var/lock
+  - /var/run
+
+# Mode of file structure:
+#   single     - create single data archive in output root directory (default)
+#   per-path   - create corresponding archive for each include path
+#   recursive  - archive subdirectories up to 'depth' levels;
+#                loose files are archived separately at each level
+mode: single
+
+# Recursion depth level for recursive mode (0-6, default: 1).
+# Level 0 behaves like per-path. Deeper levels are skipped silently.
+# depth: 1
+
+# Structure style under output root data/ directory:
+#   absolute   - mirrors full path under data/ (e.g. data/home/bob/Docs.tar.gz)
+#   relative   - uses indexed paths (e.g. data/path-1/Docs.tar.gz)
+path_style: absolute
+
+# Archive compression format:
+#   tar | tar.gz | tar.bz2 | tar.xz | zip | 7z
+# Default is tar.gz, or 7z when --password flag is used.
+archive: tar.gz
+
+# Enable filenames encryption (header encryption) when password is used:
+#   true | false (defaults to true when --password is set)
+# encrypt_filenames: true
+
+# Free disk space safety guard:
+# Abort backup if free space on destination is below this threshold.
+# Supports percentage (>= 100% of estimate, default: 105%) or size (e.g. 1G, 500M)
+min_free: 105%
+
+# Size constraints (in megabytes):
+# smaller: 50
+# larger: 0.1
+
+# Age constraints (days as number or date format YYYY-MM-DD HH:MM):
+# newer: 30
+# older: 2026-01-01 00:00
+
+# Retention policies (applied to complete, verified backups):
+# keep_last: 5
+# keep_hourly: 24
+# keep_daily: 7
+# keep_weekly: 4
+# keep_monthly: 6
+# keep_yearly: 2

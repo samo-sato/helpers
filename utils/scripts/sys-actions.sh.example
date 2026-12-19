@@ -7,7 +7,7 @@ LOG_FILE="/var/log/helpers/off.log"
 
 # Add your command to execute backup process
 # Example:
-# BACKUP_SCRIPT="backup /mnt/backups/incremental --paths /opt/helpers/utils/config/backup/incremental.yaml --smaller 100 --newer"
+# BACKUP_SCRIPT="backup /mnt/backups/incremental --settings /opt/helpers/utils/config/backup/settings.yaml --smaller 100 --newer"
 BACKUP_SCRIPT=""
 
 

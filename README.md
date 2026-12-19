@@ -20,6 +20,10 @@ Below is a list of helper tools included in this repository along with a brief d
 - **sysinfo.sh** - Outputs system information
 - **unpack.sh** - Extracts compressed archives into target locations
 
+## Backup settings file
+
+`backup.sh` accepts a YAML settings file via `--settings <file>` (alias `--paths`). It can hold include/exclude paths and any of the scalar backup options. Precedence is: built-in defaults, then the settings file, then command-line flags. Paths must come from one source only: either the settings file or CLI `--include`/`--exclude`, never both. See `utils/config/backup/settings.yaml.example`.
+
 ## Deployment
 
 1. **Execute**
