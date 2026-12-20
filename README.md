@@ -22,7 +22,7 @@ Below is a list of helper tools included in this repository along with a brief d
 
 ## Backup settings file
 
-`backup.sh` accepts a YAML settings file via `--settings <file>` (alias `--paths`). It can hold include/exclude paths and any of the scalar backup options. Precedence is: built-in defaults, then the settings file, then command-line flags. Paths must come from one source only: either the settings file or CLI `--include`/`--exclude`, never both. See `utils/config/backup/settings.yaml.example`.
+`backup.sh` accepts a YAML settings file via `--settings <file>` (alias `--paths`). It can hold include/exclude paths and scalar backup options (including `password: true`, `dry_run: true` and `quiet: true`). Precedence is: built-in defaults, then the settings file, then command-line flags; a CLI flag replaces the corresponding value and its mutually exclusive counterpart from the file. Keys accept underscores or dashed CLI spellings, and `newer:` may be empty to use the latest complete backup. Paths must come from one source only: either the settings file or CLI `--include`/`--exclude`/`--exclude-from`, never both. See `utils/config/backup/settings.yaml.example`.
 
 ## Deployment
 

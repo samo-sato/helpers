@@ -2,7 +2,8 @@
 # Command-line scalar flags override values set in this file.
 # Precedence: built-in defaults < this file < command-line flags.
 # Note: When using --settings, specify all include/exclude paths here
-# (cannot be combined with CLI --include / --exclude).
+# (cannot be combined with CLI --include / --exclude / --exclude-from).
+# Keys may use underscores or dashed CLI spellings. Inline comments are allowed.
 
 # Paths to include in backup
 include:
@@ -29,6 +30,8 @@ mode: single
 
 # Recursion depth level for recursive mode (0-6, default: 1).
 # Level 0 behaves like per-path. Deeper levels are skipped silently.
+# Ignored when mode is not recursive. A command-line --depth selects
+# recursive mode unless --mode is also given.
 # depth: 1
 
 # Structure style under output root data/ directory:
@@ -38,11 +41,15 @@ path_style: absolute
 
 # Archive compression format:
 #   tar | tar.gz | tar.bz2 | tar.xz | zip | 7z
-# Default is tar.gz, or 7z when --password flag is used.
+# Default is tar.gz, or 7z when password encryption is enabled.
+# A command-line --password overrides this value.
 archive: tar.gz
 
+# Prompt for a password and encrypt the backup with AES-256 (uses 7z):
+# password: true
+
 # Enable filenames encryption (header encryption) when password is used:
-#   true | false (defaults to true when --password is set)
+#   true | false (defaults to true when a password is used)
 # encrypt_filenames: true
 
 # Free disk space safety guard:
@@ -55,6 +62,8 @@ min_free: 105%
 # larger: 0.1
 
 # Age constraints (days as number or date format YYYY-MM-DD HH:MM):
+# Leave newer without a value to use the latest complete backup.
+# newer:
 # newer: 30
 # older: 2026-01-01 00:00
 
@@ -65,3 +74,9 @@ min_free: 105%
 # keep_weekly: 4
 # keep_monthly: 6
 # keep_yearly: 2
+
+# Run without writing anything (same as --dry-run):
+# dry_run: true
+
+# Fewer progress lines (same as --quiet):
+# quiet: true

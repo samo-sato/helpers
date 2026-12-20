@@ -8,7 +8,7 @@
 
 set -euo pipefail
 
-VERSION="2.0.0"
+VERSION="2.0.1"
 
 SCRIPT_NAME="backup"
 DESTINATION=""
@@ -40,6 +40,70 @@ KEEP_WEEKLY=""
 KEEP_MONTHLY=""
 KEEP_YEARLY=""
 SETTINGS_CONFIG=""
+
+# Settings-file values are parsed into CFG_* variables first, then merged only
+# where no command-line flag was supplied. This keeps CLI precedence per key.
+CFG_MODE=""
+CFG_MODE_SET=false
+CFG_DEPTH=""
+CFG_DEPTH_SET=false
+CFG_PATH_STYLE=""
+CFG_PATH_STYLE_SET=false
+CFG_ARCHIVE=""
+CFG_ARCHIVE_SET=false
+CFG_PASSWORD=""
+CFG_PASSWORD_SET=false
+CFG_ENCRYPT_FILENAMES=""
+CFG_ENCRYPT_SET=false
+CFG_MIN_FREE=""
+CFG_MIN_FREE_SET=false
+CFG_SMALLER=""
+CFG_SMALLER_SET=false
+CFG_LARGER=""
+CFG_LARGER_SET=false
+CFG_NEWER=""
+CFG_NEWER_SET=false
+CFG_OLDER=""
+CFG_OLDER_SET=false
+CFG_KEEP_LAST=""
+CFG_KEEP_LAST_SET=false
+CFG_KEEP_HOURLY=""
+CFG_KEEP_HOURLY_SET=false
+CFG_KEEP_DAILY=""
+CFG_KEEP_DAILY_SET=false
+CFG_KEEP_WEEKLY=""
+CFG_KEEP_WEEKLY_SET=false
+CFG_KEEP_MONTHLY=""
+CFG_KEEP_MONTHLY_SET=false
+CFG_KEEP_YEARLY=""
+CFG_KEEP_YEARLY_SET=false
+CFG_DRY_RUN=""
+CFG_DRY_RUN_SET=false
+CFG_QUIET=""
+CFG_QUIET_SET=false
+CFG_INCLUDE_PATHS=()
+CFG_EXCLUDE_PATHS=()
+
+CLI_PATHS_USED=false
+CLI_MODE_SET=false
+CLI_DEPTH_SET=false
+CLI_PATH_STYLE_SET=false
+CLI_ARCHIVE_SET=false
+CLI_PASSWORD_SET=false
+CLI_ENCRYPT_SET=false
+CLI_MIN_FREE_SET=false
+CLI_SMALLER_SET=false
+CLI_LARGER_SET=false
+CLI_NEWER_SET=false
+CLI_OLDER_SET=false
+CLI_KEEP_LAST_SET=false
+CLI_KEEP_HOURLY_SET=false
+CLI_KEEP_DAILY_SET=false
+CLI_KEEP_WEEKLY_SET=false
+CLI_KEEP_MONTHLY_SET=false
+CLI_KEEP_YEARLY_SET=false
+CLI_DRY_RUN_SET=false
+CLI_QUIET_SET=false
 
 INCLUDE_PATHS=()
 EXCLUDE_PATHS=()
@@ -224,7 +288,9 @@ NOTES
 
 PRECEDENCE
   Built-in defaults < settings file < command-line flags.
-  Scalar CLI flags always override the settings file.
+  Scalar CLI flags always override the settings file, including related
+  paired keys (for example, --larger replaces a file's smaller value and
+  --password replaces a file's archive value).
   Include/exclude paths come from one source only: settings file or
   --include/--exclude, never both.
 
@@ -238,8 +304,13 @@ EXAMPLES
 
 YAML KEYS
   include, exclude, mode, depth, path_style, archive,
-  encrypt_filenames, min_free, smaller, larger, newer, older,
-  keep_last, keep_hourly, keep_daily, keep_weekly, keep_monthly, keep_yearly
+  password, encrypt_filenames, min_free, smaller, larger,
+  newer (value optional), older,
+  keep_last, keep_hourly, keep_daily, keep_weekly, keep_monthly, keep_yearly,
+  dry_run, quiet
+  Keys may use underscores or the dashed CLI spelling. A newer: key without
+  a value uses the latest complete backup. Inline comments and quoted values
+  are supported.
 EOF
 }
 
@@ -462,16 +533,19 @@ parse_args() {
             --include)
                 [ -n "${2:-}" ] || error_exit "--include requires a path"
                 INCLUDE_PATHS+=("$(normalize_path "$2")")
+                CLI_PATHS_USED=true
                 shift 2
                 ;;
             --exclude)
                 [ -n "${2:-}" ] || error_exit "--exclude requires a path"
                 EXCLUDE_PATHS+=("$(normalize_path "$2")")
+                CLI_PATHS_USED=true
                 shift 2
                 ;;
             --exclude-from)
                 [ -n "${2:-}" ] || error_exit "--exclude-from requires a file"
                 [ -f "$2" ] || error_exit "Exclude file does not exist: $2"
+                CLI_PATHS_USED=true
                 while IFS= read -r line || [ -n "$line" ]; do
                     line="${line#"${line%%[![:space:]]*}"}"
                     line="${line%"${line##*[![:space:]]}"}"
@@ -488,7 +562,7 @@ parse_args() {
             --mode)
                 [ -n "${2:-}" ] || error_exit "--mode requires a value"
                 case "$2" in
-                    single|per-path|recursive) MODE="$2"; MODE_SET=true ;;
+                    single|per-path|recursive) MODE="$2"; MODE_SET=true; CLI_MODE_SET=true ;;
                     *) error_exit "Invalid --mode: $2" ;;
                 esac
                 shift 2
@@ -498,12 +572,13 @@ parse_args() {
                 [[ "$2" =~ ^[0-6]$ ]] || error_exit "--depth must be 0-6"
                 DEPTH="$2"
                 DEPTH_SET=true
+                CLI_DEPTH_SET=true
                 shift 2
                 ;;
             --path-style)
                 [ -n "${2:-}" ] || error_exit "--path-style requires a value"
                 case "$2" in
-                    absolute|relative) PATH_STYLE="$2"; PATH_STYLE_SET=true ;;
+                    absolute|relative) PATH_STYLE="$2"; PATH_STYLE_SET=true; CLI_PATH_STYLE_SET=true ;;
                     *) error_exit "Invalid --path-style: $2" ;;
                 esac
                 shift 2
@@ -515,18 +590,22 @@ parse_args() {
                     *) error_exit "Invalid --archive: $2" ;;
                 esac
                 ARCHIVE_SET=true
+                CLI_ARCHIVE_SET=true
                 shift 2
                 ;;
             --password)
                 PASSWORD=true
+                CLI_PASSWORD_SET=true
                 shift
                 ;;
             --encrypt-filenames)
                 ENCRYPT_FILENAMES=true
+                CLI_ENCRYPT_SET=true
                 shift
                 ;;
             --no-encrypt-filenames)
                 ENCRYPT_FILENAMES=false
+                CLI_ENCRYPT_SET=true
                 shift
                 ;;
             --min-free)
@@ -537,12 +616,14 @@ parse_args() {
                     parse_size "$2" >/dev/null || error_exit "Invalid --min-free: $2"
                     MIN_FREE="$2"
                 fi
+                CLI_MIN_FREE_SET=true
                 shift 2
                 ;;
             --smaller)
                 [ "$SMALLER_FLAG_USED" = true ] && error_exit "--smaller used twice"
                 [ "$LARGER_FLAG_USED" = true ] && error_exit "Cannot combine --smaller and --larger"
                 SMALLER_FLAG_USED=true
+                CLI_SMALLER_SET=true
                 [ -n "${2:-}" ] || error_exit "--smaller requires a size"
                 [[ "$2" =~ ^[0-9]+\.?[0-9]*$ ]] || error_exit "--smaller needs a positive number"
                 SMALLER_SIZE="$2"
@@ -552,6 +633,7 @@ parse_args() {
                 [ "$LARGER_FLAG_USED" = true ] && error_exit "--larger used twice"
                 [ "$SMALLER_FLAG_USED" = true ] && error_exit "Cannot combine --larger and --smaller"
                 LARGER_FLAG_USED=true
+                CLI_LARGER_SET=true
                 [ -n "${2:-}" ] || error_exit "--larger requires a size"
                 [[ "$2" =~ ^[0-9]+\.?[0-9]*$ ]] || error_exit "--larger needs a positive number"
                 LARGER_SIZE="$2"
@@ -561,6 +643,7 @@ parse_args() {
                 [ "$NEWER_FLAG_USED" = true ] && error_exit "--newer used twice"
                 [ "$OLDER_FLAG_USED" = true ] && error_exit "Cannot combine --newer and --older"
                 NEWER_FLAG_USED=true
+                CLI_NEWER_SET=true
                 if [ -z "${2:-}" ] || [[ "${2:-}" == --* ]]; then
                     NEWER_DATE=""
                     shift
@@ -576,6 +659,7 @@ parse_args() {
                 [ "$OLDER_FLAG_USED" = true ] && error_exit "--older used twice"
                 [ "$NEWER_FLAG_USED" = true ] && error_exit "Cannot combine --older and --newer"
                 OLDER_FLAG_USED=true
+                CLI_OLDER_SET=true
                 if [ -z "${2:-}" ] || [[ "${2:-}" == --* ]]; then
                     error_exit "--older requires a date or days value"
                 elif [[ "$2" =~ ^[0-9]{4}-[0-9]{2}-[0-9]{2}$ ]] && [[ "${3:-}" =~ ^[0-9]{2}:[0-9]{2}$ ]]; then
@@ -591,21 +675,23 @@ parse_args() {
                 [ -n "${2:-}" ] || error_exit "$flag_name requires a value"
                 [[ "$2" =~ ^[0-9]+$ ]] && [ "$2" -gt 0 ] || error_exit "$flag_name requires a positive integer"
                 case "$flag_name" in
-                    --keep-last) KEEP_LAST="$2" ;;
-                    --keep-hourly) KEEP_HOURLY="$2" ;;
-                    --keep-daily) KEEP_DAILY="$2" ;;
-                    --keep-weekly) KEEP_WEEKLY="$2" ;;
-                    --keep-monthly) KEEP_MONTHLY="$2" ;;
-                    --keep-yearly) KEEP_YEARLY="$2" ;;
+                    --keep-last) KEEP_LAST="$2"; CLI_KEEP_LAST_SET=true ;;
+                    --keep-hourly) KEEP_HOURLY="$2"; CLI_KEEP_HOURLY_SET=true ;;
+                    --keep-daily) KEEP_DAILY="$2"; CLI_KEEP_DAILY_SET=true ;;
+                    --keep-weekly) KEEP_WEEKLY="$2"; CLI_KEEP_WEEKLY_SET=true ;;
+                    --keep-monthly) KEEP_MONTHLY="$2"; CLI_KEEP_MONTHLY_SET=true ;;
+                    --keep-yearly) KEEP_YEARLY="$2"; CLI_KEEP_YEARLY_SET=true ;;
                 esac
                 shift 2
                 ;;
             --dry-run|-n)
                 DRY_RUN=true
+                CLI_DRY_RUN_SET=true
                 shift
                 ;;
             --quiet|-q)
                 VERBOSE=false
+                CLI_QUIET_SET=true
                 shift
                 ;;
             *)
@@ -657,13 +743,6 @@ validate_args() {
         7z) EXT="7z" ;;
     esac
 
-    if [ "$SMALLER_FLAG_USED" = true ] && [ "$LARGER_FLAG_USED" = true ]; then
-        error_exit "Cannot combine --smaller and --larger"
-    fi
-    if [ "$NEWER_FLAG_USED" = true ] && [ "$OLDER_FLAG_USED" = true ]; then
-        error_exit "Cannot combine --newer and --older"
-    fi
-
     if [ "$MODE" = "single" ] && [ "$PATH_STYLE" = "relative" ]; then
         log_message "Note: --path-style is ignored in single mode"
     fi
@@ -689,119 +768,282 @@ validate_args() {
 # YAML config
 ###############################################################################
 
+strip_yaml_comment() {
+    local s="$1" out="" ch quote="" i
+    for ((i = 0; i < ${#s}; i++)); do
+        ch="${s:i:1}"
+        if [ -n "$quote" ]; then
+            out+="$ch"
+            if [ "$ch" = "\\" ] && [ "$quote" = '"' ] && ((i + 1 < ${#s})); then
+                ((i++))
+                out+="${s:i:1}"
+            elif [ "$ch" = "$quote" ]; then
+                quote=""
+            fi
+            continue
+        fi
+        case "$ch" in
+            '"'|"'") quote="$ch"; out+="$ch" ;;
+            '#')
+                if ((i == 0)) || [[ "${s:i-1:1}" == [[:space:]] ]]; then
+                    break
+                fi
+                out+="$ch"
+                ;;
+            *) out+="$ch" ;;
+        esac
+    done
+    printf '%s' "$out"
+}
+
+clean_yaml_value() {
+    local value
+    value=$(strip_yaml_comment "$1")
+    value="${value#"${value%%[![:space:]]*}"}"
+    value="${value%"${value##*[![:space:]]}"}"
+    if [ ${#value} -ge 2 ]; then
+        case "$value" in
+            \"*\") value="${value:1:${#value}-2}" ;;
+            \'*\') value="${value:1:${#value}-2}" ;;
+        esac
+    fi
+    printf '%s' "$value"
+}
+
+yaml_require_value() {
+    [ -n "$2" ] || error_exit "$1 requires a value in YAML"
+}
+
+yaml_bool_value() {
+    case "$1" in
+        true|yes|1|on) printf 'true' ;;
+        false|no|0|off) printf 'false' ;;
+        *) return 1 ;;
+    esac
+}
+
 apply_yaml_scalar() {
-    local key="$1" value="$2"
-    [ -z "$value" ] && return 0
+    local key="$1" value="$2" bool
+
     case "$key" in
         mode)
-            if [ "$MODE_SET" = false ]; then
-                case "$value" in
-                    single|per-path|recursive) MODE="$value"; MODE_SET=true ;;
-                    *) error_exit "Invalid mode in YAML: $value" ;;
-                esac
-            fi
+            yaml_require_value "$key" "$value"
+            case "$value" in
+                single|per-path|recursive) CFG_MODE="$value"; CFG_MODE_SET=true ;;
+                *) error_exit "Invalid mode in YAML: $value" ;;
+            esac
             ;;
         depth)
+            yaml_require_value "$key" "$value"
             [[ "$value" =~ ^[0-6]$ ]] || error_exit "Invalid depth in YAML: $value"
-            if [ "$DEPTH_SET" = false ]; then DEPTH="$value"; DEPTH_SET=true; fi
+            CFG_DEPTH="$value"; CFG_DEPTH_SET=true
             ;;
         path_style)
-            if [ "$PATH_STYLE_SET" = false ]; then
-                case "$value" in
-                    absolute|relative) PATH_STYLE="$value" ;;
-                    *) error_exit "Invalid path_style in YAML: $value" ;;
-                esac
-            fi
+            yaml_require_value "$key" "$value"
+            case "$value" in
+                absolute|relative) CFG_PATH_STYLE="$value"; CFG_PATH_STYLE_SET=true ;;
+                *) error_exit "Invalid path_style in YAML: $value" ;;
+            esac
             ;;
         archive)
-            if [ "$ARCHIVE_SET" = false ]; then
-                case "$value" in
-                    tar|tar.gz|tar.bz2|tar.xz|zip|7z) ARCHIVE="$value"; ARCHIVE_SET=true ;;
-                    *) error_exit "Invalid archive in YAML: $value" ;;
-                esac
-            fi
+            yaml_require_value "$key" "$value"
+            case "$value" in
+                tar|tar.gz|tar.bz2|tar.xz|zip|7z) CFG_ARCHIVE="$value"; CFG_ARCHIVE_SET=true ;;
+                *) error_exit "Invalid archive in YAML: $value" ;;
+            esac
+            ;;
+        password)
+            bool=$(yaml_bool_value "$value") \
+                || error_exit "Invalid password in YAML: $value"
+            CFG_PASSWORD="$bool"; CFG_PASSWORD_SET=true
             ;;
         encrypt_filenames)
-            if [ -z "$ENCRYPT_FILENAMES" ]; then
-                case "$value" in
-                    true|yes|1) ENCRYPT_FILENAMES=true ;;
-                    false|no|0) ENCRYPT_FILENAMES=false ;;
-                    *) error_exit "Invalid encrypt_filenames in YAML: $value" ;;
-                esac
-            fi
+            bool=$(yaml_bool_value "$value") \
+                || error_exit "Invalid encrypt_filenames in YAML: $value"
+            CFG_ENCRYPT_FILENAMES="$bool"; CFG_ENCRYPT_SET=true
             ;;
         min_free)
-            [ -z "$MIN_FREE" ] && MIN_FREE="$value" ;;
-        smaller)
-            if [ -z "$SMALLER_SIZE" ]; then
-                [[ "$value" =~ ^[0-9]+\.?[0-9]*$ ]] || error_exit "Invalid smaller in YAML: $value"
-                SMALLER_SIZE="$value"; SMALLER_FLAG_USED=true
+            yaml_require_value "$key" "$value"
+            if [[ "$value" =~ ^[0-9]+%$ ]]; then
+                CFG_MIN_FREE="$value"
+            else
+                parse_size "$value" >/dev/null || error_exit "Invalid min_free in YAML: $value"
+                CFG_MIN_FREE="$value"
             fi
+            CFG_MIN_FREE_SET=true
+            ;;
+        smaller)
+            yaml_require_value "$key" "$value"
+            [[ "$value" =~ ^[0-9]+\.?[0-9]*$ ]] || error_exit "Invalid smaller in YAML: $value"
+            CFG_SMALLER="$value"; CFG_SMALLER_SET=true
             ;;
         larger)
-            if [ -z "$LARGER_SIZE" ]; then
-                [[ "$value" =~ ^[0-9]+\.?[0-9]*$ ]] || error_exit "Invalid larger in YAML: $value"
-                LARGER_SIZE="$value"; LARGER_FLAG_USED=true
-            fi
+            yaml_require_value "$key" "$value"
+            [[ "$value" =~ ^[0-9]+\.?[0-9]*$ ]] || error_exit "Invalid larger in YAML: $value"
+            CFG_LARGER="$value"; CFG_LARGER_SET=true
             ;;
         newer)
-            if [ "$NEWER_FLAG_USED" = false ]; then NEWER_FLAG_USED=true; NEWER_DATE="$value"; fi
+            # An empty value means "use the latest complete backup", same as --newer.
+            CFG_NEWER="$value"; CFG_NEWER_SET=true
             ;;
         older)
-            if [ "$OLDER_FLAG_USED" = false ]; then OLDER_FLAG_USED=true; OLDER_DATE="$value"; fi
+            yaml_require_value "$key" "$value"
+            CFG_OLDER="$value"; CFG_OLDER_SET=true
             ;;
-        keep_last) if [ -z "$KEEP_LAST" ]; then [[ "$value" =~ ^[0-9]+$ ]] && [ "$value" -gt 0 ] || error_exit "Invalid keep_last in YAML"; KEEP_LAST="$value"; fi ;;
-        keep_hourly) if [ -z "$KEEP_HOURLY" ]; then [[ "$value" =~ ^[0-9]+$ ]] && [ "$value" -gt 0 ] || error_exit "Invalid keep_hourly in YAML"; KEEP_HOURLY="$value"; fi ;;
-        keep_daily) if [ -z "$KEEP_DAILY" ]; then [[ "$value" =~ ^[0-9]+$ ]] && [ "$value" -gt 0 ] || error_exit "Invalid keep_daily in YAML"; KEEP_DAILY="$value"; fi ;;
-        keep_weekly) if [ -z "$KEEP_WEEKLY" ]; then [[ "$value" =~ ^[0-9]+$ ]] && [ "$value" -gt 0 ] || error_exit "Invalid keep_weekly in YAML"; KEEP_WEEKLY="$value"; fi ;;
-        keep_monthly) if [ -z "$KEEP_MONTHLY" ]; then [[ "$value" =~ ^[0-9]+$ ]] && [ "$value" -gt 0 ] || error_exit "Invalid keep_monthly in YAML"; KEEP_MONTHLY="$value"; fi ;;
-        keep_yearly) if [ -z "$KEEP_YEARLY" ]; then [[ "$value" =~ ^[0-9]+$ ]] && [ "$value" -gt 0 ] || error_exit "Invalid keep_yearly in YAML"; KEEP_YEARLY="$value"; fi ;;
+        keep_last|keep_hourly|keep_daily|keep_weekly|keep_monthly|keep_yearly)
+            yaml_require_value "$key" "$value"
+            [[ "$value" =~ ^[0-9]+$ ]] && [ "$value" -gt 0 ] \
+                || error_exit "Invalid $key in YAML: $value"
+            case "$key" in
+                keep_last) CFG_KEEP_LAST="$value"; CFG_KEEP_LAST_SET=true ;;
+                keep_hourly) CFG_KEEP_HOURLY="$value"; CFG_KEEP_HOURLY_SET=true ;;
+                keep_daily) CFG_KEEP_DAILY="$value"; CFG_KEEP_DAILY_SET=true ;;
+                keep_weekly) CFG_KEEP_WEEKLY="$value"; CFG_KEEP_WEEKLY_SET=true ;;
+                keep_monthly) CFG_KEEP_MONTHLY="$value"; CFG_KEEP_MONTHLY_SET=true ;;
+                keep_yearly) CFG_KEEP_YEARLY="$value"; CFG_KEEP_YEARLY_SET=true ;;
+            esac
+            ;;
+        dry_run)
+            bool=$(yaml_bool_value "$value") \
+                || error_exit "Invalid dry_run in YAML: $value"
+            CFG_DRY_RUN="$bool"; CFG_DRY_RUN_SET=true
+            ;;
+        quiet)
+            bool=$(yaml_bool_value "$value") \
+                || error_exit "Invalid quiet in YAML: $value"
+            CFG_QUIET="$bool"; CFG_QUIET_SET=true
+            ;;
         *) warn "Unknown YAML key ignored: $key" ;;
     esac
+}
+
+# Apply settings-file values only where no command-line flag took precedence.
+merge_settings_config() {
+    if [ ${#CFG_INCLUDE_PATHS[@]} -gt 0 ]; then
+        INCLUDE_PATHS=("${CFG_INCLUDE_PATHS[@]}")
+    fi
+    if [ ${#CFG_EXCLUDE_PATHS[@]} -gt 0 ]; then
+        EXCLUDE_PATHS=("${CFG_EXCLUDE_PATHS[@]}")
+    fi
+
+    if [ "$CLI_PASSWORD_SET" = false ] && [ "$CFG_PASSWORD_SET" = true ] \
+        && [ "$CFG_PASSWORD" = true ]; then
+        PASSWORD=true
+    fi
+
+    if [ "$CLI_MODE_SET" = false ] && [ "$CLI_DEPTH_SET" = false ] \
+        && [ "$CFG_MODE_SET" = true ]; then
+        MODE="$CFG_MODE"; MODE_SET=true
+    fi
+    if [ "$CLI_DEPTH_SET" = false ] && [ "$CFG_DEPTH_SET" = true ]; then
+        if [ "$CLI_MODE_SET" = true ] || [ "$CFG_MODE_SET" = true ]; then
+            if [ "$MODE" = "recursive" ]; then
+                DEPTH="$CFG_DEPTH"; DEPTH_SET=true
+            else
+                echo "Note: depth ignored because mode is $MODE"
+            fi
+        else
+            DEPTH="$CFG_DEPTH"; DEPTH_SET=true
+        fi
+    fi
+
+    if [ "$CLI_PATH_STYLE_SET" = false ] && [ "$CFG_PATH_STYLE_SET" = true ]; then
+        PATH_STYLE="$CFG_PATH_STYLE"; PATH_STYLE_SET=true
+    fi
+
+    # --password always selects 7z, so an archive from the file must not block it.
+    if [ "$CLI_ARCHIVE_SET" = false ] && [ "$PASSWORD" = false ] \
+        && [ "$CFG_ARCHIVE_SET" = true ]; then
+        ARCHIVE="$CFG_ARCHIVE"; ARCHIVE_SET=true
+    fi
+
+    if [ "$CLI_ENCRYPT_SET" = false ] && [ "$CFG_ENCRYPT_SET" = true ]; then
+        ENCRYPT_FILENAMES="$CFG_ENCRYPT_FILENAMES"
+    fi
+
+    if [ "$CLI_MIN_FREE_SET" = false ] && [ "$CFG_MIN_FREE_SET" = true ]; then
+        MIN_FREE="$CFG_MIN_FREE"
+    fi
+
+    if [ "$CLI_SMALLER_SET" = false ] && [ "$CLI_LARGER_SET" = false ]; then
+        if [ "$CFG_SMALLER_SET" = true ] && [ "$CFG_LARGER_SET" = true ]; then
+            error_exit "Cannot combine smaller and larger in YAML"
+        elif [ "$CFG_SMALLER_SET" = true ]; then
+            SMALLER_SIZE="$CFG_SMALLER"; SMALLER_FLAG_USED=true
+        elif [ "$CFG_LARGER_SET" = true ]; then
+            LARGER_SIZE="$CFG_LARGER"; LARGER_FLAG_USED=true
+        fi
+    fi
+
+    if [ "$CLI_NEWER_SET" = false ] && [ "$CLI_OLDER_SET" = false ]; then
+        if [ "$CFG_NEWER_SET" = true ] && [ "$CFG_OLDER_SET" = true ]; then
+            error_exit "Cannot combine newer and older in YAML"
+        elif [ "$CFG_NEWER_SET" = true ]; then
+            NEWER_FLAG_USED=true; NEWER_DATE="$CFG_NEWER"
+        elif [ "$CFG_OLDER_SET" = true ]; then
+            OLDER_FLAG_USED=true; OLDER_DATE="$CFG_OLDER"
+        fi
+    fi
+
+    if [ "$CLI_KEEP_LAST_SET" = false ] && [ "$CFG_KEEP_LAST_SET" = true ]; then KEEP_LAST="$CFG_KEEP_LAST"; fi
+    if [ "$CLI_KEEP_HOURLY_SET" = false ] && [ "$CFG_KEEP_HOURLY_SET" = true ]; then KEEP_HOURLY="$CFG_KEEP_HOURLY"; fi
+    if [ "$CLI_KEEP_DAILY_SET" = false ] && [ "$CFG_KEEP_DAILY_SET" = true ]; then KEEP_DAILY="$CFG_KEEP_DAILY"; fi
+    if [ "$CLI_KEEP_WEEKLY_SET" = false ] && [ "$CFG_KEEP_WEEKLY_SET" = true ]; then KEEP_WEEKLY="$CFG_KEEP_WEEKLY"; fi
+    if [ "$CLI_KEEP_MONTHLY_SET" = false ] && [ "$CFG_KEEP_MONTHLY_SET" = true ]; then KEEP_MONTHLY="$CFG_KEEP_MONTHLY"; fi
+    if [ "$CLI_KEEP_YEARLY_SET" = false ] && [ "$CFG_KEEP_YEARLY_SET" = true ]; then KEEP_YEARLY="$CFG_KEEP_YEARLY"; fi
+
+    if [ "$CLI_DRY_RUN_SET" = false ] && [ "$CFG_DRY_RUN_SET" = true ] \
+        && [ "$CFG_DRY_RUN" = true ]; then
+        DRY_RUN=true
+    fi
+    if [ "$CLI_QUIET_SET" = false ] && [ "$CFG_QUIET_SET" = true ]; then
+        if [ "$CFG_QUIET" = true ]; then VERBOSE=false; else VERBOSE=true; fi
+    fi
 }
 
 parse_settings_config() {
     local config_file="$1"
     [ -f "$config_file" ] || error_exit "Config file does not exist: $config_file"
 
-    local section="" line trimmed key value
+    local section="" line key value
     while IFS= read -r line || [ -n "$line" ]; do
+        line="${line#$'\xEF\xBB\xBF'}"
         [[ -z "$line" || "$line" =~ ^[[:space:]]*# ]] && continue
+        line=$(strip_yaml_comment "$line")
         line="${line%"${line##*[![:space:]]}"}"
-        trimmed="${line#"${line%%[![:space:]]*}"}"
+        line="${line#"${line%%[![:space:]]*}"}"
+        [ -n "$line" ] || continue
 
-        if [[ "$trimmed" =~ ^(settings|paths):[[:space:]]*$ ]]; then
+        if [[ "$line" =~ ^(settings|paths):[[:space:]]*$ ]]; then
             section=""
             continue
         fi
 
-        if [[ "$trimmed" =~ ^-[[:space:]]+(.+) ]]; then
-            value="${BASH_REMATCH[1]}"
-            value="${value%\"}"; value="${value#\"}"
-            value="${value%\'}"; value="${value#\'}"
+        if [[ "$line" =~ ^-[[:space:]]+(.*)$ ]]; then
+            value=$(clean_yaml_value "${BASH_REMATCH[1]}")
+            [ -n "$value" ] || continue
             case "$section" in
-                include) INCLUDE_PATHS+=("$(normalize_path "$value")") ;;
-                exclude) EXCLUDE_PATHS+=("$(normalize_path "$value")") ;;
-                "") INCLUDE_PATHS+=("$(normalize_path "$value")") ;;
+                include) CFG_INCLUDE_PATHS+=("$(normalize_path "$value")") ;;
+                exclude) CFG_EXCLUDE_PATHS+=("$(normalize_path "$value")") ;;
+                "") CFG_INCLUDE_PATHS+=("$(normalize_path "$value")") ;;
             esac
             continue
         fi
 
-        if [[ "$trimmed" =~ ^([a-z_]+):[[:space:]]*(.*)$ ]]; then
-            key="${BASH_REMATCH[1]}"
-            value="${BASH_REMATCH[2]}"
-            value="${value%"${value##*[![:space:]]}"}"
+        if [[ "$line" =~ ^([A-Za-z0-9_-]+):[[:space:]]*(.*)$ ]]; then
+            key="${BASH_REMATCH[1],,}"
+            key="${key//-/_}"
+            value=$(clean_yaml_value "${BASH_REMATCH[2]}")
+            section="$key"
             case "$key" in
-                include|exclude)
-                    section="$key"
+                include)
                     if [ -n "$value" ]; then
-                        value="${value%\"}"; value="${value#\"}"
-                        value="${value%\'}"; value="${value#\'}"
-                        if [ "$key" = "include" ]; then
-                            INCLUDE_PATHS+=("$(normalize_path "$value")")
-                        else
-                            EXCLUDE_PATHS+=("$(normalize_path "$value")")
-                        fi
+                        CFG_INCLUDE_PATHS+=("$(normalize_path "$value")")
+                    fi
+                    ;;
+                exclude)
+                    if [ -n "$value" ]; then
+                        CFG_EXCLUDE_PATHS+=("$(normalize_path "$value")")
                     fi
                     ;;
                 *)
@@ -1897,13 +2139,14 @@ main() {
     ORIG_ARGS=("$@")
     parse_args "$@"
 
-    if [ -n "$SETTINGS_CONFIG" ] && ([ ${#INCLUDE_PATHS[@]} -gt 0 ] || [ ${#EXCLUDE_PATHS[@]} -gt 0 ]); then
-        error_exit "Cannot use --settings together with --include or --exclude"
+    if [ -n "$SETTINGS_CONFIG" ] && [ "$CLI_PATHS_USED" = true ]; then
+        error_exit "Cannot use --settings together with --include, --exclude or --exclude-from"
     fi
 
     if [ -n "$SETTINGS_CONFIG" ]; then
         step "Reading paths config..."
         parse_settings_config "$SETTINGS_CONFIG"
+        merge_settings_config
     fi
 
     validate_args
